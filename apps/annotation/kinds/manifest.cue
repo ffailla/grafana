@@ -3,7 +3,10 @@ package kinds
 manifest: {
 	appName:       "annotation"
 	groupOverride: "annotation.grafana.app"
+	// v0alpha1 stays the preferred version until clients have moved to v1beta1
+	preferredVersion: "v0alpha1"
 	versions: {
+		"v1beta1":  v1beta1
 		"v0alpha1": v0alpha1
 	}
 	roles: {}
@@ -16,8 +19,8 @@ manifest: {
 	spec: #AnnotationSpec
 }
 
-v0alpha1: {
-	kinds: [annotationv0alpha1]
+v1beta1: {
+	kinds: [annotationv1beta1]
 	routes: {
 		namespaced: {
 			"/tags": {
@@ -116,4 +119,10 @@ v0alpha1: {
 			enabled: true
 		}
 	}
+}
+
+v0alpha1: {
+	kinds: [annotationv0alpha1]
+	routes:  v1beta1.routes
+	codegen: v1beta1.codegen
 }

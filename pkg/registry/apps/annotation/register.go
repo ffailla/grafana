@@ -256,20 +256,13 @@ func newPostgresStore(ctx context.Context, cfg Config, m *Metrics) (Store, error
 // GetLegacyStorage returns the K8s REST storage implementation for the annotation resource.
 // Called by the app platform to get the storage backend.
 func (a *AppInstaller) GetLegacyStorage(requested schema.GroupVersionResource) apiserverrest.Storage {
-	kind := annotationV0.AnnotationKind()
-	gvr := schema.GroupVersionResource{
-		Group:    kind.Group(),
-		Version:  kind.Version(),
-		Resource: kind.Plural(),
-	}
-
-	if requested.String() != gvr.String() {
+	if requested.GroupResource() != annotationGR {
 		return nil
 	}
 
 	// Set up table converter for kubectl-style output
 	a.k8sAdapter.tableConverter = utils.NewTableConverter(
-		gvr.GroupResource(),
+		annotationGR,
 		utils.TableColumns{
 			Definition: []metav1.TableColumnDefinition{
 				{Name: "Text", Type: "string", Format: "name"},

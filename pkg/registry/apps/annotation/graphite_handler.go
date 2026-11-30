@@ -3,6 +3,7 @@ package annotation
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -76,8 +77,12 @@ func newGraphiteHandler(
 		if err != nil {
 			return err
 		}
+		createdAnno, ok := created.(*annotationV0.Annotation)
+		if !ok {
+			return apierrors.NewInternalError(fmt.Errorf("expected *Annotation, got %T", created))
+		}
 
 		writer.Header().Set("Content-Type", "application/json")
-		return json.NewEncoder(writer).Encode(created)
+		return json.NewEncoder(writer).Encode(toVersion(createdAnno, req.ResourceIdentifier.Version))
 	}
 }

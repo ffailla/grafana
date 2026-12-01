@@ -69,9 +69,9 @@ func TestEmailIntegrationTest(t *testing.T) {
 			t.Cleanup(func() {
 				_ = os.RemoveAll(path)
 			})
-			err = os.WriteFile(path+"/test_email.html", []byte(sentMsg.Body["text/html"]), 0777)
+			err = os.WriteFile(path+"/test_email.html", []byte(sentMsg.Body["text/html"]), 0o777)
 			require.NoError(t, err)
-			err = os.WriteFile(path+"/test_email.txt", []byte(sentMsg.Body["text/plain"]), 0777)
+			err = os.WriteFile(path+"/test_email.txt", []byte(sentMsg.Body["text/plain"]), 0o777)
 			require.NoError(t, err)
 		})
 	})

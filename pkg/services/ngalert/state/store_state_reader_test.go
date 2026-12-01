@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -17,7 +18,7 @@ type mockInstanceReader struct {
 	mock.Mock
 }
 
-func (m *mockInstanceReader) ListAlertInstances(ctx context.Context, cmd *models.ListAlertInstancesQuery) ([]*models.AlertInstance, error) {
+func (m *mockInstanceReader) ListAlertInstances(ctx context.Context, cmd *models.AlertInstanceQuery) ([]*models.AlertInstance, error) {
 	args := m.Called(ctx, cmd)
 	return args.Get(0).([]*models.AlertInstance), args.Error(1)
 }
@@ -75,12 +76,12 @@ func TestStoreStateReader_GetAll(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mockReader := &mockInstanceReader{}
 			if tc.dbError != nil {
-				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.ListAlertInstancesQuery) bool {
-					return q.RuleOrgID == orgID
+				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.AlertInstanceQuery) bool {
+					return q.OrgID == orgID && len(q.RuleUIDs) == 0
 				})).Return([]*models.AlertInstance(nil), tc.dbError).Once()
 			} else {
-				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.ListAlertInstancesQuery) bool {
-					return q.RuleOrgID == orgID
+				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.AlertInstanceQuery) bool {
+					return q.OrgID == orgID && len(q.RuleUIDs) == 0
 				})).Return(tc.instances, nil).Once()
 			}
 
@@ -152,12 +153,12 @@ func TestStoreStateReader_GetStatesForRuleUID(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			mockReader := &mockInstanceReader{}
 			if tc.dbError != nil {
-				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.ListAlertInstancesQuery) bool {
-					return q.RuleOrgID == orgID && q.RuleUID == ruleUID
+				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.AlertInstanceQuery) bool {
+					return q.OrgID == orgID && slices.Equal(q.RuleUIDs, []string{ruleUID})
 				})).Return([]*models.AlertInstance(nil), tc.dbError).Once()
 			} else {
-				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.ListAlertInstancesQuery) bool {
-					return q.RuleOrgID == orgID && q.RuleUID == ruleUID
+				mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.AlertInstanceQuery) bool {
+					return q.OrgID == orgID && slices.Equal(q.RuleUIDs, []string{ruleUID})
 				})).Return(tc.instances, nil).Once()
 			}
 
@@ -222,8 +223,8 @@ func TestStoreStateReader_Status(t *testing.T) {
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
 			mockReader := &mockInstanceReader{}
-			mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.ListAlertInstancesQuery) bool {
-				return q.RuleOrgID == orgID && q.RuleUID == ruleUID
+			mockReader.On("ListAlertInstances", mock.Anything, mock.MatchedBy(func(q *models.AlertInstanceQuery) bool {
+				return q.OrgID == orgID && slices.Equal(q.RuleUIDs, []string{ruleUID})
 			})).Return(tc.instances, tc.dbError).Once()
 
 			reader := NewStoreStateReader(mockReader, log.NewNopLogger())
@@ -235,4 +236,31 @@ func TestStoreStateReader_Status(t *testing.T) {
 			mockReader.AssertExpectations(t)
 		})
 	}
+}
+
+func TestStoreStateReader_QueryStates(t *testing.T) {
+	query := models.AlertInstanceQuery{OrgID: 3, RuleUIDs: []string{"rule-1", "rule-2"}}
+	instances := []*models.AlertInstance{
+		{AlertInstanceKey: models.AlertInstanceKey{RuleOrgID: 3, RuleUID: "rule-1", LabelsHash: "h1"}, CurrentState: models.InstanceStateFiring},
+		{AlertInstanceKey: models.AlertInstanceKey{RuleOrgID: 3, RuleUID: "rule-2", LabelsHash: "h2"}, CurrentState: models.InstanceStateNormal},
+	}
+
+	t.Run("passes the query to the reader", func(t *testing.T) {
+		mockReader := &mockInstanceReader{}
+		mockReader.On("ListAlertInstances", mock.Anything, &query).Return(instances, nil).Once()
+
+		states := NewStoreStateReader(mockReader, log.NewNopLogger()).QueryStates(t.Context(), query)
+
+		require.Len(t, states, 2)
+		require.ElementsMatch(t, []string{"rule-1", "rule-2"}, []string{states[0].AlertRuleUID, states[1].AlertRuleUID})
+		mockReader.AssertExpectations(t)
+	})
+
+	t.Run("returns nil on database error", func(t *testing.T) {
+		mockReader := &mockInstanceReader{}
+		mockReader.On("ListAlertInstances", mock.Anything, &query).Return([]*models.AlertInstance(nil), errors.New("connection refused")).Once()
+
+		require.Nil(t, NewStoreStateReader(mockReader, log.NewNopLogger()).QueryStates(t.Context(), query))
+		mockReader.AssertExpectations(t)
+	})
 }

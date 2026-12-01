@@ -20,7 +20,7 @@ type InstanceStore interface {
 
 // InstanceReader provides methods to fetch alert instances.
 type InstanceReader interface {
-	ListAlertInstances(ctx context.Context, cmd *models.ListAlertInstancesQuery) ([]*models.AlertInstance, error)
+	ListAlertInstances(ctx context.Context, query *models.AlertInstanceQuery) ([]*models.AlertInstance, error)
 }
 
 // InstanceWriter provides methods to write alert instances.

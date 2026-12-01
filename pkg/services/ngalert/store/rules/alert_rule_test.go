@@ -904,9 +904,9 @@ func TestIntegration_DeleteAlertRulesByUID(t *testing.T) {
 		}
 		err := protoInstanceStore.SaveAlertInstancesForRule(t.Context(), rule.GetKeyWithGroup(), instances)
 		require.NoError(t, err)
-		savedInstances, err := protoInstanceStore.ListAlertInstances(t.Context(), &models.ListAlertInstancesQuery{
-			RuleUID:   rule.UID,
-			RuleOrgID: rule.OrgID,
+		savedInstances, err := protoInstanceStore.ListAlertInstances(t.Context(), &models.AlertInstanceQuery{
+			OrgID:    rule.OrgID,
+			RuleUIDs: []string{rule.UID},
 		})
 		require.NoError(t, err)
 		require.Len(t, savedInstances, 1)
@@ -916,9 +916,9 @@ func TestIntegration_DeleteAlertRulesByUID(t *testing.T) {
 		require.NoError(t, err)
 
 		// Now there should be no alert rule state
-		savedInstances, err = protoInstanceStore.ListAlertInstances(t.Context(), &models.ListAlertInstancesQuery{
-			RuleUID:   rule.UID,
-			RuleOrgID: rule.OrgID,
+		savedInstances, err = protoInstanceStore.ListAlertInstances(t.Context(), &models.AlertInstanceQuery{
+			OrgID:    rule.OrgID,
+			RuleUIDs: []string{rule.UID},
 		})
 		require.NoError(t, err)
 		require.Empty(t, savedInstances)

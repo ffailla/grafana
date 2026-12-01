@@ -21,23 +21,17 @@ func NewStoreStateReader(reader InstanceReader, log log.Logger) *StoreStateReade
 }
 
 func (m *StoreStateReader) GetAll(ctx context.Context, orgID int64) []*State {
-	instances, err := m.reader.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{
-		RuleOrgID: orgID,
-	})
-	if err != nil {
-		m.log.Error("Failed to list alert instances from DB", "orgID", orgID, "error", err)
-		return nil
-	}
-	return m.convertToStates(instances)
+	return m.QueryStates(ctx, models.AlertInstanceQuery{OrgID: orgID})
 }
 
 func (m *StoreStateReader) GetStatesForRuleUID(ctx context.Context, orgID int64, alertRuleUID string) []*State {
-	instances, err := m.reader.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{
-		RuleOrgID: orgID,
-		RuleUID:   alertRuleUID,
-	})
+	return m.QueryStates(ctx, models.AlertInstanceQuery{OrgID: orgID, RuleUIDs: []string{alertRuleUID}})
+}
+
+func (m *StoreStateReader) QueryStates(ctx context.Context, query models.AlertInstanceQuery) []*State {
+	instances, err := m.reader.ListAlertInstances(ctx, &query)
 	if err != nil {
-		m.log.Error("Failed to list alert instances from DB", "orgID", orgID, "ruleUID", alertRuleUID, "error", err)
+		m.log.Error("Failed to list alert instances from DB", "orgID", query.OrgID, "ruleUIDs", query.RuleUIDs, "error", err)
 		return nil
 	}
 	return m.convertToStates(instances)

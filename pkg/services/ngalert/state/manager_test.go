@@ -2351,7 +2351,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
 			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
-			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
+			q := &models.AlertInstanceQuery{OrgID: rule.OrgID, RuleUIDs: []string{rule.UID}}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
@@ -2383,7 +2383,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 				assert.Equal(t, clk.Now(), s.EndsAt)
 			}
 
-			q = &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
+			q = &models.AlertInstanceQuery{OrgID: rule.OrgID, RuleUIDs: []string{rule.UID}}
 			alertInstances, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
@@ -2497,7 +2497,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
 			st.Warm(ctx, dbstore, ruleStore, ng.InstanceStore)
-			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
+			q := &models.AlertInstanceQuery{OrgID: rule.OrgID, RuleUIDs: []string{rule.UID}}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
@@ -2532,7 +2532,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 			assert.Equal(t, tc.newHistorianEntriesCount, len(fakeHistorian.StateTransitions))
 			assert.Equal(t, transitions, fakeHistorian.StateTransitions)
 
-			q = &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
+			q = &models.AlertInstanceQuery{OrgID: rule.OrgID, RuleUIDs: []string{rule.UID}}
 			alertInstances, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule = st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 

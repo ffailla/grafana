@@ -31,7 +31,7 @@ func (f *FakeInstanceStore) RecordedOps() []any {
 	return slices.Clone(f.recordedOps)
 }
 
-func (f *FakeInstanceStore) ListAlertInstances(_ context.Context, q *models.ListAlertInstancesQuery) ([]*models.AlertInstance, error) {
+func (f *FakeInstanceStore) ListAlertInstances(_ context.Context, q *models.AlertInstanceQuery) ([]*models.AlertInstance, error) {
 	f.mtx.Lock()
 	defer f.mtx.Unlock()
 	f.recordedOps = append(f.recordedOps, *q)

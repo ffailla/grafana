@@ -117,10 +117,13 @@ func (i InstanceStateType) IsValid() bool {
 		i == InstanceStateRecovering
 }
 
-// ListAlertInstancesQuery is the query list alert Instances.
-type ListAlertInstancesQuery struct {
-	RuleUID   string
-	RuleOrgID int64 `json:"-"`
+// AlertInstanceQuery selects the alert instances of an organization.
+type AlertInstanceQuery struct {
+	OrgID int64
+	// RuleUIDs limits the result to these rules. Empty means every rule in the organization.
+	RuleUIDs []string
+	// Deprecated: Grafana's stores ignore RuleGroup. It remains for grafana-ruler stores
+	// that must look state up by group until every ruler replica queries by rule UID.
 	RuleGroup string
 }
 

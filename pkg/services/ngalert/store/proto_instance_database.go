@@ -29,9 +29,9 @@ type ProtoInstanceDBStore struct {
 	FeatureToggles featuremgmt.FeatureToggles
 }
 
-func (st ProtoInstanceDBStore) ListAlertInstances(ctx context.Context, cmd *models.ListAlertInstancesQuery) (result []*models.AlertInstance, err error) {
+func (st ProtoInstanceDBStore) ListAlertInstances(ctx context.Context, query *models.AlertInstanceQuery) (result []*models.AlertInstance, err error) {
 	logger := st.Logger.FromContext(ctx)
-	logger.Debug("ListAlertInstances called", "rule_uid", cmd.RuleUID, "org_id", cmd.RuleOrgID)
+	logger.Debug("ListAlertInstances called", "rule_uids", len(query.RuleUIDs), "org_id", query.OrgID)
 	alertInstances := make([]*models.AlertInstance, 0)
 
 	err = st.SQLStore.WithDbSession(ctx, func(sess *db.Session) error {
@@ -43,10 +43,15 @@ func (st ProtoInstanceDBStore) ListAlertInstances(ctx context.Context, cmd *mode
 			params = append(params, p...)
 		}
 
-		addToQuery("SELECT * FROM alert_rule_state WHERE org_id = ?", cmd.RuleOrgID)
+		addToQuery("SELECT * FROM alert_rule_state WHERE org_id = ?", query.OrgID)
 
-		if cmd.RuleUID != "" {
-			addToQuery(" AND rule_uid = ?", cmd.RuleUID)
+		if len(query.RuleUIDs) > 0 {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(query.RuleUIDs)), ",")
+			uids := make([]any, 0, len(query.RuleUIDs))
+			for _, uid := range query.RuleUIDs {
+				uids = append(uids, uid)
+			}
+			addToQuery(" AND rule_uid IN ("+placeholders+")", uids...)
 		}
 
 		// Execute query to get compressed instances

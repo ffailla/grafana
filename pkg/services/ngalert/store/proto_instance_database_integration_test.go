@@ -37,7 +37,7 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	tests := []struct {
 		name           string
 		setupInstances func() []models.AlertInstance
-		listQuery      *models.ListAlertInstancesQuery
+		listQuery      *models.AlertInstanceQuery
 		validate       func(t *testing.T, alerts []*models.AlertInstance)
 	}{
 		{
@@ -55,9 +55,9 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 					),
 				}
 			},
-			listQuery: &models.ListAlertInstancesQuery{
-				RuleOrgID: alertRule1.OrgID,
-				RuleUID:   alertRule1.UID,
+			listQuery: &models.AlertInstanceQuery{
+				OrgID:    alertRule1.OrgID,
+				RuleUIDs: []string{alertRule1.UID},
 			},
 			validate: func(t *testing.T, alerts []*models.AlertInstance) {
 				require.Len(t, alerts, 1)
@@ -86,9 +86,9 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 					),
 				}
 			},
-			listQuery: &models.ListAlertInstancesQuery{
-				RuleOrgID: alertRule1.OrgID,
-				RuleUID:   alertRule1.UID,
+			listQuery: &models.AlertInstanceQuery{
+				OrgID:    alertRule1.OrgID,
+				RuleUIDs: []string{alertRule1.UID},
 			},
 			validate: func(t *testing.T, alerts []*models.AlertInstance) {
 				require.Len(t, alerts, 2)
@@ -110,9 +110,9 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 					),
 				}
 			},
-			listQuery: &models.ListAlertInstancesQuery{
-				RuleOrgID: alertRule1.OrgID,
-				RuleUID:   alertRule1.UID,
+			listQuery: &models.AlertInstanceQuery{
+				OrgID:    alertRule1.OrgID,
+				RuleUIDs: []string{alertRule1.UID},
 			},
 			validate: func(t *testing.T, alerts []*models.AlertInstance) {
 				require.Len(t, alerts, 1)
@@ -130,6 +130,80 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 			alerts, err := ng.InstanceStore.ListAlertInstances(ctx, tc.listQuery)
 			require.NoError(t, err)
 			tc.validate(t, alerts)
+		})
+	}
+}
+
+func TestIntegration_ListAlertInstancesByRuleUIDs(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule3 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	otherOrgRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 2)
+
+	for _, rule := range []*models.AlertRule{rule1, rule2, rule3, otherOrgRule} {
+		instance := models.AlertInstanceGen(
+			models.InstanceMuts.WithOrgID(rule.OrgID),
+			models.InstanceMuts.WithRuleUID(rule.UID),
+			models.InstanceMuts.WithLabelsHash("hash-"+rule.UID),
+		)
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), []models.AlertInstance{*instance}))
+	}
+
+	ruleUIDsOf := func(instances []*models.AlertInstance) []string {
+		uids := make([]string, 0, len(instances))
+		for _, instance := range instances {
+			uids = append(uids, instance.RuleUID)
+		}
+		return uids
+	}
+
+	testCases := []struct {
+		name     string
+		query    models.AlertInstanceQuery
+		expected []string
+	}{
+		{
+			name:     "several rule UIDs",
+			query:    models.AlertInstanceQuery{OrgID: 1, RuleUIDs: []string{rule1.UID, rule3.UID}},
+			expected: []string{rule1.UID, rule3.UID},
+		},
+		{
+			name:     "empty rule UIDs returns every rule in the org",
+			query:    models.AlertInstanceQuery{OrgID: 1},
+			expected: []string{rule1.UID, rule2.UID, rule3.UID},
+		},
+		{
+			name:     "rule UIDs of another org are not returned",
+			query:    models.AlertInstanceQuery{OrgID: 1, RuleUIDs: []string{rule2.UID, otherOrgRule.UID}},
+			expected: []string{rule2.UID},
+		},
+		{
+			name:     "other org",
+			query:    models.AlertInstanceQuery{OrgID: 2},
+			expected: []string{otherOrgRule.UID},
+		},
+		{
+			name:     "unknown rule UID",
+			query:    models.AlertInstanceQuery{OrgID: 1, RuleUIDs: []string{"unknown"}},
+			expected: []string{},
+		},
+		{
+			name:     "rule group is ignored",
+			query:    models.AlertInstanceQuery{OrgID: 1, RuleUIDs: []string{rule1.UID}, RuleGroup: "does-not-exist"}, //nolint:staticcheck // checks that the deprecated field is ignored
+			expected: []string{rule1.UID},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			instances, err := ng.InstanceStore.ListAlertInstances(ctx, &tc.query)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.expected, ruleUIDsOf(instances))
 		})
 	}
 }
@@ -335,7 +409,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, series, got[recording.UID])
 
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: recording.OrgID})
+		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.AlertInstanceQuery{OrgID: recording.OrgID})
 		require.NoError(t, err)
 		require.Empty(t, instances)
 	})
@@ -370,7 +444,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, series, got[recording.UID])
 
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
+		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.AlertInstanceQuery{OrgID: alerting.OrgID, RuleUIDs: []string{alerting.UID}})
 		require.NoError(t, err)
 		require.Len(t, instances, 1)
 	})
@@ -384,7 +458,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 
 		require.NoError(t, ng.InstanceStore.FullSync(ctx, []models.AlertInstance{instance(alerting, "h8")}, 0, nil))
 
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
+		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.AlertInstanceQuery{OrgID: alerting.OrgID, RuleUIDs: []string{alerting.UID}})
 		require.NoError(t, err)
 		require.Len(t, instances, 1)
 	})
@@ -401,7 +475,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 		got, err := seriesStore.ListRecordingSeries(ctx, alerting.OrgID)
 		require.NoError(t, err)
 		require.Empty(t, got)
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
+		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.AlertInstanceQuery{OrgID: alerting.OrgID, RuleUIDs: []string{alerting.UID}})
 		require.NoError(t, err)
 		require.Len(t, instances, 1)
 	})
@@ -412,7 +486,7 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 		err := seriesStore.FullSyncWithSeries(ctx, nil, map[models.AlertRuleKey][]models.RecordingSeries{recording.GetKey(): {}}, 0, nil)
 		require.NoError(t, err)
 
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
+		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.AlertInstanceQuery{OrgID: alerting.OrgID, RuleUIDs: []string{alerting.UID}})
 		require.NoError(t, err)
 		require.Len(t, instances, 1)
 	})

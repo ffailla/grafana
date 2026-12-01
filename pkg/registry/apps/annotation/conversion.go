@@ -34,19 +34,13 @@ func registerConversions(scheme *runtime.Scheme) error {
 		{(*annotationV0.AnnotationList)(nil), (*annotationv1beta1.AnnotationList)(nil), func(in, out any, _ conversion.Scope) error {
 			src, dst := in.(*annotationV0.AnnotationList), out.(*annotationv1beta1.AnnotationList)
 			dst.ListMeta = src.ListMeta
-			dst.Items = make([]annotationv1beta1.Annotation, len(src.Items))
-			for i := range src.Items {
-				dst.Items[i] = toV1beta1(&src.Items[i])
-			}
+			dst.Items = itemsToV1beta1(src.Items)
 			return nil
 		}},
 		{(*annotationv1beta1.AnnotationList)(nil), (*annotationV0.AnnotationList)(nil), func(in, out any, _ conversion.Scope) error {
 			src, dst := in.(*annotationv1beta1.AnnotationList), out.(*annotationV0.AnnotationList)
 			dst.ListMeta = src.ListMeta
-			dst.Items = make([]annotationV0.Annotation, len(src.Items))
-			for i := range src.Items {
-				dst.Items[i] = toV0alpha1(&src.Items[i])
-			}
+			dst.Items = itemsToV0alpha1(src.Items)
 			return nil
 		}},
 	} {
@@ -64,6 +58,29 @@ func toVersion(anno *annotationV0.Annotation, version string) runtime.Object {
 	out := toV1beta1(anno)
 	out.SetGroupVersionKind(v1beta1GVK)
 	return &out
+}
+
+func listToVersion(list *annotationV0.AnnotationList, version string) runtime.Object {
+	if version != annotationv1beta1.APIVersion {
+		return list
+	}
+	return &annotationv1beta1.AnnotationList{ListMeta: list.ListMeta, Items: itemsToV1beta1(list.Items)}
+}
+
+func itemsToV1beta1(items []annotationV0.Annotation) []annotationv1beta1.Annotation {
+	out := make([]annotationv1beta1.Annotation, len(items))
+	for i := range items {
+		out[i] = toV1beta1(&items[i])
+	}
+	return out
+}
+
+func itemsToV0alpha1(items []annotationv1beta1.Annotation) []annotationV0.Annotation {
+	out := make([]annotationV0.Annotation, len(items))
+	for i := range items {
+		out[i] = toV0alpha1(&items[i])
+	}
+	return out
 }
 
 func toV1beta1(in *annotationV0.Annotation) annotationv1beta1.Annotation {

@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/prometheus/client_golang/prometheus"
@@ -237,6 +238,33 @@ func TestSearchHandler(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSearchHandler_RespondsInRequestedVersion(t *testing.T) {
+	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), metav1.NamespaceDefault)
+	store := NewMemoryStore()
+	stored := &annotationV0.Annotation{
+		ObjectMeta: metav1.ObjectMeta{Name: "a-1", Namespace: metav1.NamespaceDefault},
+		Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000},
+	}
+	stored.SetGroupVersionKind(annotationV0.AnnotationKind().GroupVersionKind())
+	_, err := store.Create(ctx, stored)
+	require.NoError(t, err)
+
+	allowAll := &fakeAccessClient{fn: func(authtypes.BatchCheckItem) bool { return true }}
+	handler := newSearchHandler(store, testTracer, allowAll, newFakeFolderResolver(nil), ProvideMetrics(nil), log.NewNopLogger())
+	writer := &mockResponseWriter{header: make(http.Header), body: &bytes.Buffer{}}
+	require.NoError(t, handler(ctx, writer, &app.CustomRouteRequest{
+		ResourceIdentifier: resource.FullIdentifier{Namespace: metav1.NamespaceDefault, Version: annotationv1beta1.APIVersion},
+		URL:                &url.URL{},
+		Method:             http.MethodGet,
+	}))
+
+	var result annotationv1beta1.AnnotationList
+	require.NoError(t, json.Unmarshal(writer.body.Bytes(), &result))
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, "a-1", result.Items[0].Name)
+	assert.Empty(t, result.Items[0].APIVersion)
 }
 
 func TestSearchHandler_Errors(t *testing.T) {

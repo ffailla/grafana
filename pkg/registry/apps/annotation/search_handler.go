@@ -69,7 +69,7 @@ func newSearchHandler(
 		}
 
 		writer.Header().Set("Content-Type", "application/json")
-		return json.NewEncoder(writer).Encode(response)
+		return json.NewEncoder(writer).Encode(listToVersion(response, request.ResourceIdentifier.Version))
 	}
 }
 
